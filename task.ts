@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Static, TSchema } from '@sinclair/typebox';
 import { Type } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
@@ -5,6 +6,15 @@ import type { Event } from '@tak-ps/etl';
 import { CoTParser, Feature } from '@tak-ps/node-cot';
 import ETL, { SchemaType, handler as internal, local, DataFlowType, InvocationType } from '@tak-ps/etl';
 import type Schema from '@openaddresses/batch-schema';
+
+function secretMatches(presented: string, expected: string): boolean {
+    if (!presented || !expected) return false;
+
+    return timingSafeEqual(
+        createHash('sha256').update(presented).digest(),
+        createHash('sha256').update(expected).digest()
+    );
+}
 
 const InputSchema = Type.Object({
     SharedSecret: Type.String({
@@ -57,7 +67,7 @@ export default class Task extends ETL {
         }, (req, res) => {
             const [scheme, token] = (req.headers.authorization || '').split(' ');
 
-            if (scheme !== 'Bearer' || !token || token !== env.SharedSecret) {
+            if (scheme !== 'Bearer' || !secretMatches(token ?? '', env.SharedSecret)) {
                 res.status(401).json({
                     status: 401,
                     message: 'Unauthorized'
